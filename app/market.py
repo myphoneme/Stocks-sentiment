@@ -2,12 +2,15 @@
 markets, SENSEX, daily history (EOD, averages, 52-week range, ATR) and live stock candles."""
 import math
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import time as time_
 from pathlib import Path
 
 import pandas as pd
 import yfinance as yf
 
-from . import clock, nse, universe
+from . import charts, clock, nse, universe
 from .cache import ttl_cache
 
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
@@ -95,7 +98,7 @@ INDEX_ROWS = [
 ]
 
 
-@ttl_cache(20)
+@ttl_cache(3)
 def _all_indices() -> dict:
     return {d["index"]: d for d in nse.all_indices()}
 
@@ -110,24 +113,46 @@ def _index_row(label: str, d: dict) -> dict:
     }
 
 
-@ttl_cache(20)
+@ttl_cache(60)
+def _sensex_base() -> dict:
+    return _yf_last_two("^BSESN")
+
+
+@ttl_cache(1)
 def indices() -> dict:
+    """NSE gives previous close, open, breadth (updates ~every 30 s); during the session the
+    price, high and low come from the 3-second Yahoo quotes so the tiles move in real time."""
     data = _all_indices()
+    with _live_lock:
+        iq = dict(_live.get("index_quotes") or {})
+    live_now = _session_live()
     rows = []
     for label, nse_name in INDEX_ROWS:
-        if nse_name is None:
-            try:
-                rows.append({"name": label, **_yf_last_two("^BSESN")})
-            except Exception as e:
-                rows.append({"name": label, "error": str(e)})
-        elif nse_name in data:
-            rows.append(_index_row(label, data[nse_name]))
-        else:
-            rows.append({"name": label, "error": f"{nse_name} missing from NSE feed"})
+        try:
+            if nse_name is None:
+                row = {"name": label, **_sensex_base()}
+                row["prev_close"] = _num(row["last"] - row["change"])
+            elif nse_name in data:
+                row = _index_row(label, data[nse_name])
+            else:
+                rows.append({"name": label, "error": f"{nse_name} missing from NSE feed"})
+                continue
+        except Exception as e:
+            rows.append({"name": label, "error": str(e)})
+            continue
+        q = iq.get(label) if live_now else None
+        if q and row.get("prev_close"):
+            row["last"] = _num(q["price"])
+            row["change"] = _num(q["price"] - row["prev_close"])
+            row["pct"] = _pct(q["price"], row["prev_close"])
+            if row.get("high") is not None:
+                row["high"] = _num(max(row["high"], q["high"]))
+                row["low"] = _num(min(row["low"], q["low"]))
+        rows.append(row)
     return {"items": rows}
 
 
-@ttl_cache(20)
+@ttl_cache(3)
 def sectors() -> dict:
     data = _all_indices()
     rows = [_index_row(d["index"].replace("NIFTY ", "").replace(" INDEX", ""), d) for d in data.values()
@@ -232,10 +257,106 @@ def eod(limit: int = 15) -> dict:
 
 # --------------------------------------------------------------------------- live quotes
 
-@ttl_cache(45)
+#
+# Two background loops keep live data in memory, so requests never wait on Yahoo:
+#   scan loop   every 30 s: today's candle for all NIFTY 500 stocks (~7 s), decides what is hot
+#   quote loop  every  3 s: fresh 1-minute data for the stocks on screen (hot + green-sector picks)
+
+SCAN_EVERY = 30
+QUOTE_EVERY = 3
+_live = {"scan": {}, "scan_at": 0.0, "quotes": {}, "index_quotes": {}, "quotes_at": 0.0}
+_live_lock = threading.Lock()
+
+
 def live() -> dict:
-    """Today's forming daily candle for every NIFTY 500 stock (Yahoo, ~1 min delay).
-    Empty dict when there is no session today (weekend / holiday / before the open)."""
+    """symbol -> today's open/high/low/price/volume: the latest scan with the 3-second quotes laid
+    over it. Empty when there is no session today (weekend / holiday / before the open)."""
+    with _live_lock:
+        scan, quotes = _live["scan"], _live["quotes"]
+    merged = dict(scan)
+    for sym, q in quotes.items():
+        base = merged.get(sym)
+        if base:
+            merged[sym] = {"open": base["open"], "high": max(base["high"], q["high"]),
+                           "low": min(base["low"], q["low"]), "price": q["price"],
+                           "volume": max(base["volume"], q["volume"])}
+    return merged
+
+
+def quotes_age() -> float | None:
+    with _live_lock:
+        at = _live["quotes_at"] or _live["scan_at"]
+    return round(time.time() - at, 1) if at else None
+
+
+def _fetch_quotes(tickers: dict[str, str]) -> dict:
+    """{key: yahoo ticker} -> {key: today's high/low/price/volume} from 1-minute bars. One request
+    per ticker in parallel (Ticker.history, not the batch downloader, so it can run alongside the scan)."""
+    today = clock.now().date()
+
+    def one(item):
+        key, ticker = item
+        h = yf.Ticker(ticker).history(period="1d", interval="1m", auto_adjust=False)
+        h = h.dropna(subset=["Close"])
+        if h.empty or h.index[-1].date() != today:
+            return key, None
+        return key, {"high": float(h["High"].max()), "low": float(h["Low"].min()),
+                     "price": float(h["Close"].iloc[-1]), "volume": float(h["Volume"].sum())}
+
+    out = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for key, q in pool.map(one, tickers.items()):
+            if q:
+                out[key] = q
+    return out
+
+
+def _session_live(n=None) -> bool:
+    n = n or clock.now()
+    return clock.is_trading_day(n) and clock.MARKET_OPEN <= n.time() <= time_(15, 35)
+
+
+def _scan_loop():
+    while True:
+        t0 = time.time()
+        n = clock.now()
+        # During the session; and once after a restart so a late start still shows today's data.
+        if _session_live(n) or (not _live["scan_at"] and clock.is_trading_day(n) and n.time() >= clock.MARKET_OPEN):
+            try:
+                scan = _scan()
+                with _live_lock:
+                    _live.update(scan=scan, scan_at=time.time())
+            except Exception as e:
+                print("scan failed:", e)
+        time.sleep(max(1.0, SCAN_EVERY - (time.time() - t0)))
+
+
+def _quote_loop():
+    while True:
+        t0 = time.time()
+        if _session_live() and _live["scan"]:
+            try:
+                watch = {r["symbol"] for r in hot_stocks()["items"]}
+                watch |= {x["symbol"] for s in sector_picks()["items"] for x in s["stocks"]}
+                tickers = {s: s + ".NS" for s in watch}
+                tickers.update({"@" + name: t for name, t in charts.INDEX_TICKERS.items()})
+                q = _fetch_quotes(tickers)
+                idx = {k[1:]: v for k, v in q.items() if k.startswith("@")}
+                stocks = {k: v for k, v in q.items() if not k.startswith("@")}
+                with _live_lock:
+                    _live.update(quotes=stocks, index_quotes=idx, quotes_at=time.time())
+            except Exception as e:
+                print("quote refresh failed:", e)
+        time.sleep(max(0.2, QUOTE_EVERY - (time.time() - t0)))
+
+
+def start_background() -> None:
+    for fn in (_scan_loop, _quote_loop):
+        threading.Thread(target=fn, daemon=True, name=fn.__name__).start()
+
+
+def _scan() -> dict:
+    """Today's forming daily candle for every NIFTY 500 stock."""
     n = clock.now()
     if not clock.is_trading_day(n) or n.time() < clock.MARKET_OPEN:
         return {}
@@ -271,13 +392,13 @@ def _today_moves() -> tuple[dict, str]:
     if lv:
         st = stats()
         return ({s: _pct(q["price"], st[s]["close"]) for s, q in lv.items() if s in st},
-                "live (Yahoo, ~1 min delay)")
+                "live (Yahoo Finance, every 3 s)")
     return ({s: _num(m.get("pChange")) for s, m in _pre_open().items()}, "NSE pre-open")
 
 
 # --------------------------------------------------------------------------- green-sector picks
 
-@ttl_cache(60)
+@ttl_cache(2)
 def sector_picks(per_sector: int = 5) -> dict:
     u = universe.get()
     moves, source = _today_moves()
@@ -319,7 +440,7 @@ TARGET_ATR = 0.5   # exit = entry + 0.5 x ATR(14)
 STOP_ATR = 0.25    # stop = entry - 0.25 x ATR(14)
 
 
-@ttl_cache(30)
+@ttl_cache(1)
 def hot_stocks(limit: int = 15) -> dict:
     """Stocks performing strongly right now:
     up >= 0.5% on the day, trading above today's open, within 1.5% of the day's high,
@@ -327,6 +448,8 @@ def hot_stocks(limit: int = 15) -> dict:
     Ranked by % change x volume ratio (ratio capped at 5)."""
     lv = live()
     if not lv:
+        if _session_live() and not _live["scan_at"]:
+            return {"items": [], "note": "Loading live prices… (first scan of all NIFTY 500 stocks takes about 10 seconds)"}
         return {"items": [], "note": "No live session right now. Hot stocks start once the market opens (09:15 IST)."}
     st = stats()
     frac = clock.session_fraction()
@@ -354,7 +477,7 @@ def hot_stocks(limit: int = 15) -> dict:
             "score": pct * min(rvol, 5),
         })
     rows.sort(key=lambda r: r["score"], reverse=True)
-    return {"items": rows[:limit], "session_elapsed": round(frac * 100)}
+    return {"items": rows[:limit], "session_elapsed": round(frac * 100), "quotes_age": quotes_age()}
 
 
 def warm() -> None:
@@ -362,5 +485,6 @@ def warm() -> None:
     try:
         universe.get()
         stats()
+        start_background()
     except Exception as e:
         print("warm-up failed:", e)

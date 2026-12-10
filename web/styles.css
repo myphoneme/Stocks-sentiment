@@ -170,4 +170,9 @@ button.chart-btn { background: none; cursor: pointer; font: inherit; font-size: 
 .ch-status { font-size: 11px; padding: 6px 16px 10px; }
 
 .hot td.entry { color: var(--ink); }
+.flash-up { animation: flash-up 1.2s ease-out; }
+.flash-down { animation: flash-down 1.2s ease-out; }
+@keyframes flash-up { from { background: rgba(83, 197, 86, 0.35); } to { background: transparent; } }
+@keyframes flash-down { from { background: rgba(235, 98, 99, 0.35); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .flash-up, .flash-down { animation: none; } }
 .hot td.exit { color: var(--up); }

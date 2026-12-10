@@ -102,6 +102,8 @@
   }
 
   async function load(keepView) {
+    if (keepView && state.busy) return;  // background refresh: skip if the last one is still out
+    state.busy = true;
     const my = ++state.req;
     if (!keepView) status.textContent = "Loading…";
     try {
@@ -116,6 +118,8 @@
       status.textContent = `${d.candles.length} bars · last bar ${t} · Yahoo Finance` + (d.vwap.length || state.tf === "1d" ? "" : " · no VWAP (no volume)");
     } catch (e) {
       if (my === state.req) status.textContent = "Chart failed to load: " + e.message;
+    } finally {
+      if (my === state.req) state.busy = false;
     }
   }
 
@@ -148,7 +152,7 @@
     if (!dlg.open) dlg.showModal();
     setTf(state.tf);
     clearInterval(state.timer);
-    state.timer = setInterval(() => { if (!document.hidden && state.tf !== "1d") load(true); }, 30000);
+    state.timer = setInterval(() => { if (!document.hidden && state.tf !== "1d") load(true); }, 3000);
   }
 
   // ---- wiring

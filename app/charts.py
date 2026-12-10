@@ -54,7 +54,7 @@ def _daily_from_hourly(tk) -> pd.DataFrame:
     return d
 
 
-@ttl_cache(30)
+@ttl_cache(3)
 def candles(symbol: str, timeframe: str) -> dict:
     if timeframe not in TIMEFRAMES:
         raise ValueError(f"Unknown timeframe {timeframe!r}")

@@ -45,7 +45,7 @@ function stamp(section, data, err) {
   const s = section.querySelector("[data-stamp]");
   if (!s) return;
   s.classList.toggle("err", !!err);
-  s.textContent = err ? `Update failed · ${err}` : `Updated ${data.as_of} IST`;
+  s.textContent = err ? `Update failed · ${err}` : `Updated ${data.as_of} IST` + (data.quotes_age != null ? ` · prices ${data.quotes_age}s old` : "");
 }
 
 // ----------------------------------------------------------------- renderers
@@ -113,7 +113,7 @@ function renderPicks(d) {
   $("picks").innerHTML = d.items
     .map((s) => `<div class="pick"><h4><span>${esc(s.sector)}</span>${chg(s.pct)}</h4>
       ${s.stocks.length
-        ? "<ol>" + s.stocks.map((x) => { note({ ...x, sector: s.nse_name }); return `<li><a href="#" data-chart="${esc(x.symbol)}" title="${esc(x.index)}: open chart">${esc(x.symbol)}</a>${chg(x.pct)}</li>`; }).join("") + "</ol>"
+        ? "<ol>" + s.stocks.map((x) => { note({ ...x, sector: s.nse_name }); return `<li><a href="#" data-chart="${esc(x.symbol)}" title="${esc(x.index)}: open chart">${esc(x.symbol)}</a><span class="px${flash("pick:" + x.symbol, x.pct)}">${chg(x.pct)}</span></li>`; }).join("") + "</ol>"
         : '<p class="empty">No stock in this sector is up yet.</p>'}</div>`)
     .join("");
 }
@@ -123,6 +123,15 @@ function renderMovers(d) {
   const h = [{ t: "Stock", l: 1 }, "Prev close", "Open", "% Chg", ""];
   table($("gainers"), h, rows(d.gainers), "Pre-open data not available yet (from 09:08)");
   table($("losers"), h, rows(d.losers), "Pre-open data not available yet (from 09:08)");
+}
+
+// Brief green/red flash on a value that changed since the last refresh.
+const prev = {};
+function flash(key, v) {
+  const old = prev[key];
+  prev[key] = v;
+  if (old == null || v == null || old === v) return "";
+  return v > old ? " flash-up" : " flash-down";
 }
 
 let hotSyms = [];
@@ -135,7 +144,7 @@ function renderHot(d) {
     [{ t: "Stock / Index name", l: 1 }, "Current price", "Day's low", "Day's high", "Day's vol", "Avg vol (20d)",
      "52-wk high", "52-wk low", "Entry point", "Exit point", "Exp profit (₹10k)", ""],
     d.items.map((r) => `<tr><td>${symCell(r, true)}</td>
-      <td><b>${nf(r.price)}</b><span class="tag">${chg(r.pct)}</span></td>
+      <td class="px${flash("hot:" + r.symbol, r.price)}"><b>${nf(r.price)}</b><span class="tag">${chg(r.pct)}</span></td>
       <td>${nf(r.low)}</td><td>${nf(r.high)}</td>
       <td>${vol(r.volume)}<span class="tag">${nf(r.vol_x, 1)}× avg</span></td><td>${vol(r.avg_volume)}</td>
       <td>${nf(r.hi52)}</td><td>${nf(r.lo52)}</td>
@@ -150,15 +159,17 @@ function renderHot(d) {
 
 const BLOCKS = [
   { url: "/api/sentiment", sec: "sec-sentiment", render: renderSentiment, every: 60 },
-  { url: "/api/indices", sec: "sec-indices", render: renderIndices, every: 20 },
-  { url: "/api/sectors", sec: "sec-sectors", render: renderSectors, every: 20 },
+  { url: "/api/indices", sec: "sec-indices", render: renderIndices, every: 3 },
+  { url: "/api/sectors", sec: "sec-sectors", render: renderSectors, every: 3 },
   { url: "/api/eod", sec: "sec-eod", render: renderEod, every: 600 },
-  { url: "/api/sector-picks", sec: "sec-picks", render: renderPicks, every: 60 },
+  { url: "/api/sector-picks", sec: "sec-picks", render: renderPicks, every: 3 },
   { url: "/api/opening-movers", sec: "sec-movers", render: renderMovers, every: 60 },
-  { url: "/api/hot-stocks", sec: "sec-hot", render: renderHot, every: 30 },
+  { url: "/api/hot-stocks", sec: "sec-hot", render: renderHot, every: 3 },
 ];
 
 async function load(b) {
+  if (b.busy) return;  // never stack requests: skip a tick if the last one is still out
+  b.busy = true;
   const section = $(b.sec);
   try {
     const r = await fetch(b.url);
@@ -168,6 +179,8 @@ async function load(b) {
     stamp(section, d);
   } catch (e) {
     stamp(section, null, e.message);
+  } finally {
+    b.busy = false;
   }
 }
 
