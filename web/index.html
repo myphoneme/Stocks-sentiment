@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stocks Sentiment: Morning Board</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <h1>Morning Board</h1>
+    <span id="date" class="muted"></span>
+  </div>
+  <ol id="phases" class="phases" aria-label="Schedule"></ol>
+  <div class="clock"><span id="clock">--:--:--</span> <span class="muted">IST</span></div>
+</header>
+
+<main>
+  <section class="block" data-phase="sentiment" id="sec-sentiment">
+    <div class="block-head">
+      <h2><span class="num">1</span> Market sentiment</h2>
+      <span class="due">Before 09:00</span>
+      <span id="mood" class="mood"></span>
+      <span class="stamp" data-stamp></span>
+    </div>
+    <div id="sentiment" class="tiles"></div>
+    <p class="note">Mood counts NASDAQ, Dow futures, FTSE and GIFT NIFTY up as positive; a rising DXY (stronger dollar) counts as negative for Indian equities.</p>
+  </section>
+
+  <section class="block" data-phase="indices" id="sec-indices">
+    <div class="block-head">
+      <h2><span class="num">2</span> Indices</h2>
+      <span class="due">09:00 – 09:10</span>
+      <span class="stamp" data-stamp></span>
+    </div>
+    <div id="indices" class="tiles"></div>
+  </section>
+
+  <section class="block" data-phase="indices" id="sec-sectors">
+    <div class="block-head">
+      <h2><span class="num">3</span> Sector heat map</h2>
+      <span class="due">09:00 – 09:10</span>
+      <span class="legend" aria-hidden="true"><span>−2%</span><i class="scale"></i><span>+2%</span></span>
+      <span class="stamp" data-stamp></span>
+    </div>
+    <div id="sectors" class="heat"></div>
+  </section>
+
+  <section class="block" data-phase="prep" id="sec-eod">
+    <div class="block-head">
+      <h2><span class="num">4</span> EOD list: previous session's top performers</h2>
+      <span class="due">Before 09:20</span>
+      <span id="eod-session" class="muted"></span>
+      <span class="stamp" data-stamp></span>
+    </div>
+    <div class="table-wrap"><table id="eod"></table></div>
+  </section>
+
+  <section class="block" data-phase="prep" id="sec-picks">
+    <div class="block-head">
+      <h2><span class="num">5</span> Top stocks from green sectors</h2>
+      <span class="due">Before 09:20</span>
+      <span id="picks-source" class="muted"></span>
+      <span class="stamp" data-stamp></span>
+    </div>
+    <div id="picks" class="picks"></div>
+  </section>
+
+  <section class="block" data-phase="prep" id="sec-movers">
+    <div class="block-head">
+      <h2><span class="num">6</span> Top 20 at opening: 10 gainers, 10 losers</h2>
+      <span class="due">Before 09:20</span>
+      <span class="muted">NSE pre-open auction · NIFTY 500 stocks</span>
+      <span class="stamp" data-stamp></span>
+    </div>
+    <div class="two">
+      <div class="table-wrap"><h3 class="up">Gainers</h3><table id="gainers"></table></div>
+      <div class="table-wrap"><h3 class="down">Losers</h3><table id="losers"></table></div>
+    </div>
+  </section>
+
+  <section class="block" data-phase="live" id="sec-hot">
+    <div class="block-head">
+      <h2><span class="num">7</span> Hot stocks: real time</h2>
+      <span class="due">After 09:20</span>
+      <span class="live-dot" aria-hidden="true"></span>
+      <span class="stamp" data-stamp></span>
+    </div>
+    <div class="table-wrap"><table id="hot" class="hot"></table></div>
+    <p class="note">
+      Picked when: up ≥ 0.5% on the day, above today's open, within 1.5% of the day's high, and volume running ≥ 1.5× the 20-day average (pro-rated for time of day).
+      Entry = current price · Exit = entry + 0.5 × ATR(14) · Stop (hover Exit) = entry − 0.25 × ATR(14) · Exp. profit = whole shares buyable with ₹10,000 × (exit − entry).
+      Rule-based screen, not investment advice. Prices from Yahoo Finance, about 1 minute behind.
+    </p>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
