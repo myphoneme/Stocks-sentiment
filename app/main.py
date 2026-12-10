@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import clock, market
+from . import charts, clock, market
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 
@@ -69,6 +69,17 @@ def api_opening_movers():
 @app.get("/api/hot-stocks")
 def api_hot_stocks():
     return _serve(market.hot_stocks)
+
+
+@app.get("/api/candles")
+def api_candles(symbol: str, timeframe: str = "5m"):
+    try:
+        return charts.candles(symbol.upper(), timeframe)
+    except ValueError as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=404)
+    except Exception as e:
+        traceback.print_exc()
+        return JSONResponse({"ok": False, "error": f"{type(e).__name__}: {e}"}, status_code=502)
 
 
 @app.get("/")

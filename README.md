@@ -13,7 +13,20 @@ deadline, and the block for the current time is highlighted.
 | 6 | Top 20 at opening (10 gainers, 10 losers) | Before 09:20 | NSE pre-open auction, NIFTY 500 only |
 | 7 | Hot stocks, real time | After 09:20 | Yahoo live candles (about 1 min behind) |
 
-Every stock has a **Chart ↗** button that opens it on TradingView.
+## Charts
+
+Click any stock name, its **Chart** button, or an index tile to open an in-page chart. It's built on
+**TradingView Lightweight Charts** (v4.2.3, Apache 2.0, copied from the trading_view project's
+`frontend/vendor/`) and follows the same conventions as that project's chart: IST time axis,
+magnet crosshair, volume band, EMA 20 / EMA 50 / VWAP overlays.
+
+- Timeframes: 1m, 5m, 15m, 1H, 1D. Intraday charts refresh every 30 seconds while open.
+- Hot stocks also show their **Entry**, **Exit** and **Stop** levels as lines on the chart.
+- **TradingView ↗** in the chart header opens the same symbol on tradingview.com.
+- Link straight to a chart: `http://localhost:8000/#chart=RELIANCE&tf=15m`.
+
+Candles come from `/api/candles?symbol=…&timeframe=…`, which returns the same shape as
+trading_view's endpoint of the same name, with data from Yahoo Finance.
 
 ## Run it
 
@@ -48,9 +61,11 @@ These are first-cut rules. Tune them in `app/market.py`; each rule sits next to 
 app/
   main.py      FastAPI routes, one per block
   market.py    all calculations
+  charts.py    candles + EMA/VWAP for the in-page chart
   nse.py       NSE API client
   universe.py  NIFTY 500, size-index and sector membership (NSE CSVs)
   clock.py     IST clock and schedule phases
   cache.py     small TTL cache
-web/           the dashboard page (HTML, CSS, JS)
+web/           the dashboard page (HTML, CSS, JS); chart.js is the chart panel
+web/vendor/    Lightweight Charts library
 ```

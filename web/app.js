@@ -25,9 +25,13 @@ function chg(pct, abs) {
 
 // TradingView symbol: NSE:M_M for M&M, NSE:BAJAJ_AUTO for BAJAJ-AUTO
 const tvUrl = (sym) => `https://www.tradingview.com/chart/?symbol=${encodeURIComponent("NSE:" + sym.replace(/[&-]/g, "_"))}`;
-const symCell = (r, showSector = false) =>
-  `<span class="sym">${esc(r.symbol)}</span><span class="tag">${esc(r.index)}${showSector && r.sector ? " · " + esc(r.sector.replace("NIFTY ", "")) : ""}</span>`;
-const chartBtn = (sym) => `<a class="chart-btn" href="${tvUrl(sym)}" target="_blank" rel="noopener">Chart ↗</a>`;
+// Every stock opens the in-page chart (chart.js); TradingView itself is one click further, inside it.
+const note = (r, extra) => window.Chart && Chart.note(r.symbol, Object.assign({ index: r.index, sector: r.sector }, extra));
+const symCell = (r, showSector = false) => {
+  note(r);
+  return `<a href="#" class="sym" data-chart="${esc(r.symbol)}">${esc(r.symbol)}</a><span class="tag">${esc(r.index)}${showSector && r.sector ? " · " + esc(r.sector.replace("NIFTY ", "")) : ""}</span>`;
+};
+const chartBtn = (sym) => `<button type="button" class="chart-btn" data-chart="${esc(sym)}">Chart</button>`;
 
 function table(el, headers, rows, emptyMsg) {
   const head = "<thead><tr>" + headers.map((h) => `<th class="${h.l ? "l" : ""}">${esc(h.t ?? h)}</th>`).join("") + "</tr></thead>";
@@ -46,9 +50,10 @@ function stamp(section, data, err) {
 
 // ----------------------------------------------------------------- renderers
 
-function tile(it, sub) {
+function tile(it, sub, chartable = false) {
   if (it.error) return `<div class="tile"><div class="name">${esc(it.name)}</div><div class="error">Unavailable</div><div class="sub">${esc(it.error)}</div></div>`;
-  return `<div class="tile"><div class="name">${esc(it.name)}</div>
+  const attr = chartable ? ` data-chart="${esc(it.name)}" role="button" tabindex="0" title="Open ${esc(it.name)} chart"` : "";
+  return `<div class="tile${chartable ? " clickable" : ""}"${attr}><div class="name">${esc(it.name)}</div>
     <div class="val">${nf(it.last)}</div><div class="chg">${chg(it.pct, it.change)}</div>
     <div class="sub">${sub(it)}</div></div>`;
 }
@@ -61,9 +66,10 @@ function renderSentiment(d) {
 }
 
 function renderIndices(d) {
+  d.items.forEach((it) => window.Chart && Chart.note(it.name, { index: it.nse_name || "BSE" }));
   $("indices").innerHTML = d.items
     .map((it) => tile(it, (x) => (x.low != null ? `Day ${nf(x.low)} – ${nf(x.high)}` : `Yahoo Finance · ${esc(x.as_of ?? "")}`) +
-      (x.advances != null ? ` · ${x.advances}▲ ${x.declines}▼` : "")))
+      (x.advances != null ? ` · ${x.advances}▲ ${x.declines}▼` : ""), true))
     .join("");
 }
 
@@ -107,7 +113,7 @@ function renderPicks(d) {
   $("picks").innerHTML = d.items
     .map((s) => `<div class="pick"><h4><span>${esc(s.sector)}</span>${chg(s.pct)}</h4>
       ${s.stocks.length
-        ? "<ol>" + s.stocks.map((x) => `<li><a href="${tvUrl(x.symbol)}" target="_blank" rel="noopener" title="${esc(x.index)}: open chart">${esc(x.symbol)}</a>${chg(x.pct)}</li>`).join("") + "</ol>"
+        ? "<ol>" + s.stocks.map((x) => { note({ ...x, sector: s.nse_name }); return `<li><a href="#" data-chart="${esc(x.symbol)}" title="${esc(x.index)}: open chart">${esc(x.symbol)}</a>${chg(x.pct)}</li>`; }).join("") + "</ol>"
         : '<p class="empty">No stock in this sector is up yet.</p>'}</div>`)
     .join("");
 }
@@ -119,7 +125,12 @@ function renderMovers(d) {
   table($("losers"), h, rows(d.losers), "Pre-open data not available yet (from 09:08)");
 }
 
+let hotSyms = [];
 function renderHot(d) {
+  // Entry/exit/stop lines on the chart only for stocks that are hot right now.
+  hotSyms.forEach((s) => window.Chart && Chart.note(s, { levels: null }));
+  hotSyms = d.items.map((r) => r.symbol);
+  d.items.forEach((r) => note(r, { levels: { entry: r.entry, exit: r.exit, stop: r.stop } }));
   table($("hot"),
     [{ t: "Stock / Index name", l: 1 }, "Current price", "Day's low", "Day's high", "Day's vol", "Avg vol (20d)",
      "52-wk high", "52-wk low", "Entry point", "Exit point", "Exp profit (₹10k)", ""],

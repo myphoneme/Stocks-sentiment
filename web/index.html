@@ -96,6 +96,27 @@
   </section>
 </main>
 
+<dialog id="chart-dlg" class="chart-dlg" aria-labelledby="ch-sym">
+  <div class="chart-head">
+    <div class="ch-title"><h2 id="ch-sym"></h2><span id="ch-sub" class="muted"></span></div>
+    <div id="ch-ohlc" class="ohlc"></div>
+    <div id="ch-tf" class="tf" role="group" aria-label="Timeframe"></div>
+    <div id="ch-toggles" class="toggles">
+      <label><input type="checkbox" value="ema20" checked><i style="background:#5b8def"></i>EMA 20</label>
+      <label><input type="checkbox" value="ema50" checked><i style="background:#a78bfa"></i>EMA 50</label>
+      <label><input type="checkbox" value="vwap" checked><i style="background:#ff6b27"></i>VWAP</label>
+      <label><input type="checkbox" value="volume" checked>Volume</label>
+    </div>
+    <a id="ch-tv" class="chart-btn" target="_blank" rel="noopener">TradingView ↗</a>
+    <button id="ch-close" class="close" type="button" aria-label="Close chart">✕</button>
+  </div>
+  <div id="ch-levels" class="levels"></div>
+  <div id="ch-host" class="chart-host"></div>
+  <div id="ch-status" class="ch-status muted"></div>
+</dialog>
+
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/chart.js"></script>
 </body>
 </html>

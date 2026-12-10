@@ -125,5 +125,49 @@ td .tag { display: block; font-size: 11px; color: var(--ink-2); }
 .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--up); animation: pulse 1.6s infinite; }
 @keyframes pulse { 50% { opacity: 0.25; } }
 
+/* ---------- clickable symbols & tiles */
+a.sym { color: var(--ink); text-decoration: none; font-weight: 600; }
+a.sym:hover { color: var(--accent); text-decoration: underline; }
+button.chart-btn { background: none; cursor: pointer; font: inherit; font-size: 12px; }
+.tile.clickable { cursor: pointer; border: 1px solid transparent; }
+.tile.clickable:hover, .tile.clickable:focus-visible { border-color: var(--accent); outline: none; }
+
+/* ---------- chart dialog */
+.chart-dlg {
+  width: min(1400px, 96vw); height: min(820px, 92vh);
+  padding: 0; border: 1px solid var(--ring); border-radius: 12px;
+  background: var(--surface); color: var(--ink);
+  display: none; flex-direction: column;
+}
+.chart-dlg[open] { display: flex; }
+.chart-dlg::backdrop { background: rgba(0, 0, 0, 0.65); }
+.chart-head {
+  display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; position: relative;
+  padding: 12px 56px 12px 16px; border-bottom: 1px solid var(--grid);
+}
+.ch-title h2 { margin: 0; font-size: 18px; display: inline; margin-right: 8px; }
+.ch-title span { font-size: 12px; }
+.ohlc { display: flex; gap: 12px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.ohlc b { font-weight: 600; }
+.tf { display: inline-flex; border: 1px solid var(--grid); border-radius: 8px; overflow: hidden; }
+.tf button {
+  background: none; border: 0; color: var(--ink-2); padding: 5px 11px; cursor: pointer; font: inherit; font-size: 12px;
+}
+.tf button + button { border-left: 1px solid var(--grid); }
+.tf button.on { background: var(--surface-2); color: var(--ink); font-weight: 600; }
+.toggles { display: flex; gap: 12px; font-size: 12px; color: var(--ink-2); }
+.toggles label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.toggles i, .levels i { display: inline-block; width: 12px; height: 2px; border-radius: 1px; }
+.close {
+  position: absolute; top: 12px; right: 12px; background: none; border: 1px solid var(--grid); color: var(--ink-2);
+  border-radius: 8px; width: 30px; height: 30px; cursor: pointer; font-size: 14px;
+}
+.close:hover { color: var(--ink); border-color: var(--axis); }
+.levels { display: flex; gap: 16px; padding: 0 16px; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.levels:not(:empty) { padding-top: 8px; }
+.levels span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-host { flex: 1; min-height: 0; margin: 8px 8px 0; }
+.ch-status { font-size: 11px; padding: 6px 16px 10px; }
+
 .hot td.entry { color: var(--ink); }
 .hot td.exit { color: var(--up); }
